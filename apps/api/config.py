@@ -17,11 +17,12 @@ class Settings(BaseSettings):
     openai_api_key: str = "not-set"
     openai_base_url: str | None = None  # override for Together, Groq, etc.
 
-    # Database
-    database_url: str = "postgresql+asyncpg://inferx:inferx@localhost:5432/inferx"
+    # Database — defaults assume Compose service names; this app is not
+    # supported outside the Docker Compose stack.
+    database_url: str = "postgresql+asyncpg://inferx:inferx@postgres:5432/inferx"
 
     # Redis
-    redis_url: str = "redis://localhost:6379/0"
+    redis_url: str = "redis://redis:6379/0"
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 

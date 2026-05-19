@@ -96,9 +96,15 @@ TODO:
 
 ## Local Setup
 
+InferX runs **only inside Docker Compose**. There is no supported path for
+installing or running the API, dashboard, worker, database, Redis, or
+Prometheus directly on the host — host-only execution is intentionally
+unsupported and the in-container defaults will not resolve outside the
+Compose network.
+
 ### Prerequisites
 
-- Docker and Docker Compose
+- Docker Engine and the Docker Compose plugin (`docker compose ...`)
 - `make`
 - Optional: an API key for OpenAI or another OpenAI-compatible provider
 
@@ -146,17 +152,17 @@ make dev-logs
 
 ## Environment Variables
 
-Copy `.env.example` to `.env` for local use.
+Copy `.env.example` to `.env` before starting Compose. Only the variables
+below are user-settable — `DATABASE_URL`, `REDIS_URL`, and
+`NEXT_PUBLIC_API_URL` are injected by Compose using internal service
+hostnames and must not be overridden.
 
 | Variable | Required | Description |
 | --- | --- | --- |
 | `BACKEND_TYPE` | Yes | `echo` for local simulated responses, or `openai` for the OpenAI-compatible backend. |
 | `OPENAI_API_KEY` | Only with `BACKEND_TYPE=openai` | API key for the selected provider. Use a placeholder or omit it when using `echo`. |
 | `OPENAI_BASE_URL` | No | Optional OpenAI-compatible base URL, such as a local vLLM server or provider endpoint. |
-| `DATABASE_URL` | Yes for local Python API runs | SQLAlchemy async database URL. Compose injects its own container-to-container URL. |
-| `REDIS_URL` | Yes for local Python API runs | Redis connection URL. Compose injects its own container-to-container URL. |
 | `DEBUG` | No | Enables debug logging when set to `true`. |
-| `NEXT_PUBLIC_API_URL` | No | API URL used by the dashboard rewrite proxy. Defaults to `http://localhost:8000` outside Docker. |
 
 ## Common Commands
 
@@ -246,7 +252,8 @@ Update benchmark suite `model` values to match the target provider.
 
 ## Testing
 
-The Docker path is the primary supported test path:
+Tests run inside the API container; `make test` is the only supported
+entry point.
 
 ```bash
 make test
