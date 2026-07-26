@@ -4,39 +4,23 @@ import logging
 
 from apps.api.config import get_settings
 from packages.scheduler.tracker import RequestTracker
-from packages.serving.base import BaseBackend
-from packages.serving.echo_backend import EchoBackend
-from packages.serving.openai_backend import OpenAIBackend
+from packages.serving import BackendFactory, ModelCatalog
 
 logger = logging.getLogger(__name__)
 
 _settings = get_settings()
+_catalog = _settings.model_catalog
+_backend_factory = BackendFactory(_settings.provider_settings)
 
 
-def _build_backend() -> BaseBackend:
-    backend_type = _settings.backend_type.lower()
-    if backend_type == "echo":
-        logger.info("inferx.backend type=echo")
-        return EchoBackend()
-    if backend_type == "openai":
-        logger.info(
-            "inferx.backend type=openai base_url=%s",
-            _settings.openai_base_url,
-        )
-        return OpenAIBackend(
-            api_key=_settings.openai_api_key,
-            base_url=_settings.openai_base_url,
-        )
-    raise ValueError(
-        f"Unknown BACKEND_TYPE={backend_type!r}. Valid values: 'openai', 'echo'."
-    )
+def get_backend_factory() -> BackendFactory:
+    """Return the process-wide provider backend factory."""
+    return _backend_factory
 
 
-_backend: BaseBackend = _build_backend()
-
-
-def get_backend() -> BaseBackend:
-    return _backend
+def get_model_catalog() -> ModelCatalog:
+    """Return the process-wide allowlisted model catalog."""
+    return _catalog
 
 
 def get_tracker() -> RequestTracker:

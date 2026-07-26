@@ -1,7 +1,7 @@
-"""Echo backend — zero-latency stub that never calls any external API.
+"""Echo backend — deterministic local stub that never calls an external API.
 
 Use this backend for local development and CI when no API key is available.
-Set BACKEND_TYPE=echo in the environment (the default in docker-compose).
+Select ``echo::echo`` in the model catalog (the default in Docker Compose).
 
 Latency model
 -------------

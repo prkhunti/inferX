@@ -39,6 +39,8 @@ logger = logging.getLogger(__name__)
 class BenchmarkRun:
     id: str = field(default_factory=lambda: str(uuid4()))
     suite_name: str = ""
+    provider: str = ""
+    model: str = ""
     status: str = "pending"          # pending | running | completed | failed
     started_at: datetime | None = None
     completed_at: datetime | None = None
@@ -155,6 +157,7 @@ async def _run_case(case: BenchmarkCase, backend: BaseBackend) -> CaseStats:
         streaming=case.streaming,
         results=list(results),
         wall_time_sec=wall_time,
+        provider=case.provider,
     )
 
     logger.info(

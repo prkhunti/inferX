@@ -31,7 +31,7 @@ export default function BenchmarksPage() {
 
   // Form state
   const [suiteName, setSuiteName] = useState("my_experiment");
-  const [model, setModel] = useState("gpt-4o-mini");
+  const [model, setModel] = useState("echo::echo");
   const [concurrency, setConcurrency] = useState("1, 5, 10");
   const [promptLengths, setPromptLengths] = useState("100, 500");
   const [outputLengths, setOutputLengths] = useState("150");
@@ -50,7 +50,12 @@ export default function BenchmarksPage() {
   }, []);
 
   useEffect(() => {
-    listModels().then(setModels).catch(() => {});
+    listModels()
+      .then((catalog) => {
+        setModels(catalog.models);
+        setModel(`${catalog.default.provider}::${catalog.default.model}`);
+      })
+      .catch(() => {});
     fetchRuns();
   }, [fetchRuns]);
 
@@ -58,9 +63,12 @@ export default function BenchmarksPage() {
     setError(null);
     setLoading(true);
     try {
+      const selection = models.find((candidate) => candidate.id === model);
+      if (!selection) throw new Error("Select an available model.");
       await startBenchmark({
         name: suiteName,
-        model,
+        provider: selection.provider,
+        model: selection.model,
         concurrency_levels: parseInts(concurrency),
         prompt_lengths: parseInts(promptLengths),
         output_lengths: parseInts(outputLengths),
@@ -92,11 +100,12 @@ export default function BenchmarksPage() {
           <Field label="Model">
             <select value={model} onChange={(e) => setModel(e.target.value)} className={inputCls}>
               {models.length > 0
-                ? models.map((m) => <option key={m.model_id} value={m.model_id}>{m.name}</option>)
-                : <>
-                    <option value="gpt-4o-mini">gpt-4o-mini</option>
-                    <option value="gpt-4o">gpt-4o</option>
-                  </>}
+                ? models.map((m) => (
+                    <option key={m.id} value={m.id} disabled={!m.configured}>
+                      {m.label}{m.configured ? "" : " — unavailable"}
+                    </option>
+                  ))
+                : <option value="echo::echo">Offline test · echo</option>}
             </select>
           </Field>
 
@@ -182,6 +191,7 @@ export default function BenchmarksPage() {
                 <div className="flex flex-col gap-1">
                   <span className="text-sm text-zinc-200 font-medium">{run.suite_name}</span>
                   <span className="text-xs text-zinc-500">
+                    {run.provider} · {run.model} ·{" "}
                     {run.started_at ? new Date(run.started_at).toLocaleString() : "—"} · {run.total_cases} cases
                   </span>
                 </div>

@@ -14,6 +14,7 @@ def make_completed_run(run_id: str, suite_name: str = "test_suite") -> Benchmark
     run.case_stats = [
         CaseStats(
             case_name=f"{suite_name}__c1__p100__o50__sync",
+            provider="openai",
             model="gpt-4o-mini",
             concurrency=1,
             prompt_length=100,

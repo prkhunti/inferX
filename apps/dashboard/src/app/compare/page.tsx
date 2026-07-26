@@ -84,7 +84,9 @@ function SummaryTable({ aggs }: { aggs: RunAggregate[] }) {
           {aggs.map((agg) => (
             <tr key={agg.run.id} className="border-b border-zinc-900 hover:bg-zinc-900/50">
               <td className="px-3 py-2">
-                <p className="text-zinc-200 font-medium">{agg.run.model}</p>
+                <p className="text-zinc-200 font-medium">
+                  {agg.run.provider}::{agg.run.model}
+                </p>
                 <p className="text-zinc-600 mt-0.5">{agg.run.suite_name}</p>
               </td>
               {SUMMARY_COLS.map((col) => {
@@ -231,7 +233,7 @@ export default function ComparePage() {
               {aggs.map((agg) => (
                 <StatCard
                   key={agg.run.id}
-                  label={agg.run.model}
+                  label={`${agg.run.provider}::${agg.run.model}`}
                   value={`${agg.p95.toFixed(0)} ms`}
                   unit="P95"
                 />

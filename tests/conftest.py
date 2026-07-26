@@ -58,6 +58,19 @@ def make_mock_backend(
     return backend
 
 
+class MockBackendFactory:
+    """Backend factory test double that routes every provider to one mock."""
+
+    def __init__(self, backend):
+        self.backend = backend
+
+    def get(self, _provider):
+        return self.backend
+
+    async def availability(self, _selection):
+        return True, None
+
+
 # ── DB fixtures ───────────────────────────────────────────────────────────────
 
 @pytest_asyncio.fixture
@@ -100,12 +113,13 @@ async def db_setup():
 @pytest_asyncio.fixture
 async def client(db_setup):
     """Async httpx client wired to the FastAPI app with a mock backend."""
-    from apps.api.dependencies import get_backend
+    from apps.api.dependencies import get_backend_factory
     from apps.api.main import app
     from apps.api.store import benchmark_store
 
     backend = make_mock_backend()
-    app.dependency_overrides[get_backend] = lambda: backend
+    factory = MockBackendFactory(backend)
+    app.dependency_overrides[get_backend_factory] = lambda: factory
     benchmark_store._runs.clear()
 
     async with AsyncClient(
@@ -122,12 +136,13 @@ async def client_with_backend(db_setup):
     """
     Like `client` but yields (client, backend) so tests can inspect mock calls.
     """
-    from apps.api.dependencies import get_backend
+    from apps.api.dependencies import get_backend_factory
     from apps.api.main import app
     from apps.api.store import benchmark_store
 
     backend = make_mock_backend()
-    app.dependency_overrides[get_backend] = lambda: backend
+    factory = MockBackendFactory(backend)
+    app.dependency_overrides[get_backend_factory] = lambda: factory
     benchmark_store._runs.clear()
 
     async with AsyncClient(

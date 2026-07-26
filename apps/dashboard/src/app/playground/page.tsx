@@ -15,7 +15,7 @@ const DEFAULT_PROMPT =
 
 export default function PlaygroundPage() {
   const [models, setModels] = useState<ModelProfile[]>([]);
-  const [selectedModel, setSelectedModel] = useState("gpt-4o-mini");
+  const [selectedModel, setSelectedModel] = useState("echo::echo");
   const [prompt, setPrompt] = useState(DEFAULT_PROMPT);
   const [temperature, setTemperature] = useState(0.7);
   const [maxTokens, setMaxTokens] = useState(256);
@@ -28,9 +28,9 @@ export default function PlaygroundPage() {
 
   useEffect(() => {
     listModels()
-      .then((m) => {
-        setModels(m);
-        if (m.length > 0) setSelectedModel(m[0].model_id);
+      .then((catalog) => {
+        setModels(catalog.models);
+        setSelectedModel(`${catalog.default.provider}::${catalog.default.model}`);
       })
       .catch(() => {}); // models endpoint optional
   }, []);
@@ -38,7 +38,19 @@ export default function PlaygroundPage() {
   const handleSubmit = useCallback(async () => {
     setSyncResult(null);
     setSyncError(null);
-    const req = { prompt, model: selectedModel, temperature, max_tokens: maxTokens, stream: useStreamMode };
+    const selection = models.find((model) => model.id === selectedModel);
+    if (!selection) {
+      setSyncError("Select an available model.");
+      return;
+    }
+    const req = {
+      prompt,
+      provider: selection.provider,
+      model: selection.model,
+      temperature,
+      max_tokens: maxTokens,
+      stream: useStreamMode,
+    };
 
     if (useStreamMode) {
       await start(req);
@@ -53,7 +65,7 @@ export default function PlaygroundPage() {
         setSyncLoading(false);
       }
     }
-  }, [prompt, selectedModel, temperature, maxTokens, useStreamMode, start]);
+  }, [prompt, selectedModel, temperature, maxTokens, useStreamMode, start, models]);
 
   const activeLatency = useStreamMode ? latency : syncResult?.latency ?? null;
   const activeUsage = useStreamMode ? usage : syncResult?.usage ?? null;
@@ -169,17 +181,19 @@ export default function PlaygroundPage() {
             >
               {models.length > 0
                 ? models.map((m) => (
-                    <option key={m.model_id} value={m.model_id}>
-                      {m.name}
+                    <option key={m.id} value={m.id} disabled={!m.configured}>
+                      {m.label}{m.configured ? "" : " — unavailable"}
                     </option>
                   ))
                 : (
-                    <>
-                      <option value="gpt-4o-mini">gpt-4o-mini</option>
-                      <option value="gpt-4o">gpt-4o</option>
-                    </>
+                    <option value="echo::echo">Offline test · echo</option>
                   )}
             </select>
+            {models.find((model) => model.id === selectedModel)?.detail && (
+              <p className="text-[11px] text-amber-500">
+                {models.find((model) => model.id === selectedModel)?.detail}
+              </p>
+            )}
           </div>
 
           <div className="flex flex-col gap-1.5">

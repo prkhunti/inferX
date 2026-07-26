@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 class RequestRecord:
     request_id: str
     request_type: str        # "generate" | "stream"
+    provider: str
     model: str
     requested_output_tokens: int
     status: str              # "success" | "error"
@@ -44,6 +45,7 @@ class MetricsService:
                 req = Request(
                     id=record.request_id,
                     request_type=record.request_type,
+                    provider=record.provider,
                     model=record.model,
                     prompt_token_count=record.usage.prompt_tokens if record.usage else None,
                     requested_output_tokens=record.requested_output_tokens,

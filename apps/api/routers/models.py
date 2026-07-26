@@ -1,62 +1,110 @@
+"""Discover the model choices enabled by this InferX deployment."""
+
 from __future__ import annotations
 
-import logging
+from fastapi import APIRouter, Depends, HTTPException
 
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, ConfigDict
-
-from packages.schemas.model_profile import model_registry
-
-logger = logging.getLogger(__name__)
+from apps.api.dependencies import get_backend_factory, get_model_catalog
+from packages.schemas.llm import (
+    LLMSelection,
+    ModelCatalogResponse,
+    ModelProfileResponse,
+)
+from packages.schemas.model_profile import ModelProfile, model_registry
+from packages.serving import (
+    BackendConfigurationError,
+    BackendFactory,
+    ModelCatalog,
+    ModelSpec,
+)
 
 router = APIRouter()
 
 
-class ModelProfileResponse(BaseModel):
-    model_config = ConfigDict(protected_namespaces=())
-
-    name: str
-    provider: str
-    model_id: str
-    parameter_size: str
-    backend_type: str
-    max_context_tokens: int
-    max_output_tokens: int
-    quantization: str | None
-    cost_per_1k_input_tokens: float
-    cost_per_1k_output_tokens: float
-    cost_per_1k_output_effective: float  # blended: includes typical input cost
-    tags: list[str]
-    notes: str
-
-
-def _to_response(profile) -> ModelProfileResponse:
-    return ModelProfileResponse(
-        name=profile.name,
-        provider=profile.provider,
-        model_id=profile.model_id,
-        parameter_size=profile.parameter_size,
-        backend_type=profile.backend_type,
-        max_context_tokens=profile.max_context_tokens,
-        max_output_tokens=profile.max_output_tokens,
-        quantization=profile.quantization,
-        cost_per_1k_input_tokens=profile.cost_per_1k_input_tokens,
-        cost_per_1k_output_tokens=profile.cost_per_1k_output_tokens,
-        cost_per_1k_output_effective=profile.estimate_cost_per_1k_output(),
-        tags=profile.tags,
-        notes=profile.notes,
+@router.get(
+    "",
+    response_model=ModelCatalogResponse,
+    summary="List the allowlisted models and their availability",
+)
+async def list_models(
+    catalog: ModelCatalog = Depends(get_model_catalog),
+    factory: BackendFactory = Depends(get_backend_factory),
+) -> ModelCatalogResponse:
+    """Return safe model metadata for API and dashboard selectors."""
+    models = [
+        await _to_response(
+            selection,
+            catalog=catalog,
+            factory=factory,
+        )
+        for selection in catalog.models
+    ]
+    return ModelCatalogResponse(
+        default=LLMSelection(
+            provider=catalog.default.provider,
+            model=catalog.default.model,
+        ),
+        models=models,
     )
 
 
-@router.get("", response_model=list[ModelProfileResponse], summary="List all registered models")
-async def list_models() -> list[ModelProfileResponse]:
-    """Return all model profiles loaded from configs/model_profiles/."""
-    return [_to_response(p) for p in model_registry.all()]
+@router.get(
+    "/{provider}/{model:path}",
+    response_model=ModelProfileResponse,
+    summary="Get one allowlisted model profile",
+)
+async def get_model(
+    provider: str,
+    model: str,
+    catalog: ModelCatalog = Depends(get_model_catalog),
+    factory: BackendFactory = Depends(get_backend_factory),
+) -> ModelProfileResponse:
+    """Return one model profile by provider and model ID."""
+    try:
+        selection = catalog.resolve(provider, model)
+    except BackendConfigurationError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return await _to_response(selection, catalog=catalog, factory=factory)
 
 
-@router.get("/{name}", response_model=ModelProfileResponse, summary="Get a model profile by name")
-async def get_model(name: str) -> ModelProfileResponse:
-    profile = model_registry.get(name)
-    if not profile:
-        raise HTTPException(status_code=404, detail=f"Model {name!r} not found in registry")
-    return _to_response(profile)
+async def _to_response(
+    selection: ModelSpec,
+    *,
+    catalog: ModelCatalog,
+    factory: BackendFactory,
+) -> ModelProfileResponse:
+    profile = model_registry.find(selection.provider, selection.model)
+    configured, detail = await factory.availability(selection)
+    metadata = profile or _fallback_profile(selection)
+    return ModelProfileResponse(
+        id=selection.id,
+        name=metadata.name,
+        label=selection.label,
+        provider=selection.provider,
+        model=selection.model,
+        configured=configured,
+        default=selection.id == catalog.default.id,
+        local=selection.local,
+        detail=detail,
+        parameter_size=metadata.parameter_size,
+        backend_type=metadata.backend_type,
+        max_context_tokens=metadata.max_context_tokens,
+        max_output_tokens=metadata.max_output_tokens,
+        quantization=metadata.quantization,
+        cost_per_1k_input_tokens=metadata.cost_per_1k_input_tokens,
+        cost_per_1k_output_tokens=metadata.cost_per_1k_output_tokens,
+        cost_per_1k_output_effective=metadata.estimate_cost_per_1k_output(),
+        tags=metadata.tags,
+        notes=metadata.notes,
+    )
+
+
+def _fallback_profile(selection: ModelSpec) -> ModelProfile:
+    return ModelProfile(
+        name=selection.model,
+        provider=selection.provider,
+        model_id=selection.model,
+        backend_type=selection.provider,
+        tags=["unprofiled"],
+        notes="No benchmark metadata profile is registered for this model.",
+    )

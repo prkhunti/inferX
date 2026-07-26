@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from apps.api.config import get_settings
 from apps.api.database import close_db, init_db
+from apps.api.dependencies import get_backend_factory
 from apps.api.logging_config import configure_logging
 from apps.api.metrics import setup_metrics
 from apps.api.middleware import RequestTimingMiddleware
@@ -29,6 +30,7 @@ async def lifespan(app: FastAPI):
         extra={"version": app.version, "models": model_registry.names()},
     )
     yield
+    await get_backend_factory().aclose()
     await close_db()
     logger.info("inferx.shutdown")
 

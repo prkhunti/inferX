@@ -31,8 +31,12 @@ class StreamChunk:
 class BaseBackend(ABC):
     """Abstract base for all model serving backends.
 
-    Implementations: OpenAIBackend, vLLMBackend, LlamaCppBackend, ...
+    Implementations support OpenAI, Anthropic, Ollama, one trusted
+    OpenAI-compatible endpoint, and the deterministic echo test backend.
     """
+
+    async def aclose(self) -> None:
+        """Release provider resources owned by the backend."""
 
     @abstractmethod
     async def generate(

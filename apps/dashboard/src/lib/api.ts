@@ -3,7 +3,7 @@ import type {
   CompareResponse,
   GenerateRequest,
   GenerateResponse,
-  ModelProfile,
+  ModelCatalog,
   RequestRecord,
   RunResults,
   RunSummary,
@@ -91,7 +91,7 @@ export async function streamGenerate(
 
 // ── Models ─────────────────────────────────────────────────────────────────
 
-export function listModels(): Promise<ModelProfile[]> {
+export function listModels(): Promise<ModelCatalog> {
   return get("/models");
 }
 
@@ -124,11 +124,13 @@ export function getRequest(id: string): Promise<RequestRecord> {
 }
 
 export function listRequests(params?: {
+  provider?: string;
   model?: string;
   request_type?: string;
   limit?: number;
 }): Promise<RequestRecord[]> {
   const q = new URLSearchParams();
+  if (params?.provider) q.set("provider", params.provider);
   if (params?.model) q.set("model", params.model);
   if (params?.request_type) q.set("request_type", params.request_type);
   if (params?.limit) q.set("limit", String(params.limit));

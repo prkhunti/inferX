@@ -18,6 +18,7 @@ class LatencyStats(BaseModel):
 
 class GenerateResponse(BaseModel):
     request_id: str
+    provider: str
     model: str
     text: str
     usage: UsageStats

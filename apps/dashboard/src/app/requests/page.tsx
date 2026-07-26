@@ -65,7 +65,9 @@ export default function RequestsPage() {
                       {r.request_type}
                     </span>
                   </td>
-                  <td className="px-3 py-2 text-zinc-300 font-mono">{r.model}</td>
+                  <td className="px-3 py-2 text-zinc-300 font-mono">
+                    {r.provider}::{r.model}
+                  </td>
                   <td className="px-3 py-2">
                     <span className={clsx("px-1.5 py-0.5 rounded text-xs",
                       r.status === "success" ? "bg-emerald-950 text-emerald-400" : "bg-red-950 text-red-400"

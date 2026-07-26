@@ -1,6 +1,7 @@
 # Scenario 4 (large model counterpart) — run alongside model_comparison.yaml
 # Compare results in the dashboard to visualize latency/throughput/cost tradeoffs.
 name: model_comparison_large
+provider: openai
 model: gpt-4o
 concurrency_levels: [1, 5, 10]
 prompt_lengths: [200]

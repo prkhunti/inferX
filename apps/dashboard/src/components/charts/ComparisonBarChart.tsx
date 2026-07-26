@@ -41,7 +41,7 @@ interface Props {
 }
 
 function runLabel(run: CompareRunEntry) {
-  return `${run.model} (${run.suite_name})`;
+  return `${run.provider}::${run.model} (${run.suite_name})`;
 }
 
 /** Average a metric across all cases that share the same groupBy value. */

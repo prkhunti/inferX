@@ -26,6 +26,7 @@ class CaseStats:
     """Aggregated statistics for one benchmark case (grid cell)."""
 
     case_name: str
+    provider: str
     model: str
     concurrency: int
     prompt_length: int
@@ -125,6 +126,7 @@ def aggregate(
     streaming: bool,
     results: list[RequestResult],
     wall_time_sec: float,
+    provider: str = "unknown",
 ) -> CaseStats:
     """Aggregate raw request results into case-level benchmark statistics.
 
@@ -167,6 +169,7 @@ def aggregate(
 
     return CaseStats(
         case_name=case_name,
+        provider=provider,
         model=model,
         concurrency=concurrency,
         prompt_length=prompt_length,

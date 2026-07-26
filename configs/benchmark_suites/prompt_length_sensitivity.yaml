@@ -1,5 +1,6 @@
 # Scenario 1: How does prompt length affect latency and throughput?
 name: prompt_length_sensitivity
+provider: openai
 model: gpt-4o-mini
 concurrency_levels: [1]
 prompt_lengths: [100, 500, 2000]

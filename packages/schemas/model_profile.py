@@ -76,6 +76,17 @@ class ModelRegistry:
     def get(self, name: str) -> ModelProfile | None:
         return self._profiles.get(name)
 
+    def find(self, provider: str, model: str) -> ModelProfile | None:
+        """Return metadata matching a provider and model identifier."""
+        return next(
+            (
+                profile
+                for profile in self._profiles.values()
+                if profile.provider == provider and profile.model_id == model
+            ),
+            None,
+        )
+
     def all(self) -> list[ModelProfile]:
         return list(self._profiles.values())
 

@@ -1,5 +1,6 @@
 # Scenario 3: Streaming vs synchronous — TTFT, total latency, perceived responsiveness
 name: streaming_vs_sync
+provider: openai
 model: gpt-4o-mini
 concurrency_levels: [1, 5]
 prompt_lengths: [200]

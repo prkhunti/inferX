@@ -1,6 +1,7 @@
 # Output token count is often a stronger driver of latency than prompt length.
 # This suite isolates that variable to prove the point with data.
 name: output_length_sensitivity
+provider: openai
 model: gpt-4o-mini
 concurrency_levels: [1]
 prompt_lengths: [200]

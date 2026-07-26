@@ -1,6 +1,6 @@
-name: echo-model
-provider: local
-model_id: echo-model
+name: echo
+provider: echo
+model_id: echo
 parameter_size: "N/A"
 backend_type: echo
 max_context_tokens: 131072

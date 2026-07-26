@@ -1,283 +1,343 @@
 # InferX
 
-InferX is a portfolio/reference implementation of an LLM inference and benchmarking platform for comparing latency, throughput, streaming behavior, and estimated cost across model-serving configurations.
+Provider-neutral LLM inference benchmarking with a real, no-API-key local test path.
 
-## Overview
+[![CI](https://github.com/prkhunti/inferX/actions/workflows/ci.yml/badge.svg)](https://github.com/prkhunti/inferX/actions/workflows/ci.yml)
+[![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](pyproject.toml)
+[![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](infra/docker-compose.yaml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-InferX provides a FastAPI inference API, an async benchmark runner, persistent request/run metrics, Prometheus instrumentation, and a Next.js dashboard for exploring benchmark results. The default `echo` backend runs locally without external credentials, while the OpenAI-compatible backend can point at OpenAI or another compatible `/v1` endpoint.
+InferX is a portfolio/reference implementation of an LLM inference and benchmarking
+platform. It compares latency, time to first token, throughput, streaming behavior,
+error rates, and estimated cost across allowlisted model-serving configurations.
 
-This repository is intended to be read and evaluated as an engineering portfolio project. It is not currently accepting external contributions.
+Users choose their preferred provider and model in the dashboard or API. OpenAI,
+Anthropic, local Ollama, and one trusted OpenAI-compatible endpoint share the same
+serving contract. The repository also includes:
 
-## Problem It Solves
+- `qwen2.5:1.5b-instruct` through Ollama for a real, local, full-application test
+  without a paid API key
+- an offline echo backend for deterministic development and zero-secret CI
 
-LLM serving decisions often involve tradeoffs between first-token latency, total latency, throughput, concurrency, output length, model choice, and cost. InferX gives those tradeoffs a concrete test harness:
+> InferX is published as a portfolio and reference implementation. It is not a
+> production inference service, and benchmark results should not be treated as
+> universal model or provider claims.
 
-- Run repeatable benchmark suites from YAML configs.
-- Compare synchronous and streaming generation paths.
-- Capture request lifecycle metrics such as queue time, time to first token, and total latency.
-- Review aggregate percentile results and per-request traces in a dashboard.
-- Swap between a local simulated backend and OpenAI-compatible providers.
+## Why InferX
+
+LLM-serving choices are workload-dependent. A configuration with good average
+latency may have poor tail latency under concurrency; streaming can improve
+perceived responsiveness without improving total completion time; and a cheaper
+model can become expensive when prompts or outputs grow.
+
+InferX makes those tradeoffs inspectable:
+
+- run repeatable benchmark suites defined in YAML
+- compare synchronous and server-sent-event streaming paths
+- select an allowlisted provider and model per request or benchmark
+- measure queue time, time to first token, total latency, throughput, and errors
+- persist request traces and benchmark results in PostgreSQL
+- explore results in a Next.js dashboard
+- expose application metrics to Prometheus
 
 ## Key Features
 
-- Unified `/generate` and `/stream` API routes.
-- Local `echo` backend for setup, CI, and demos without secrets.
-- OpenAI-compatible backend with optional custom base URL.
-- YAML benchmark suites with cross-product case expansion.
-- Async benchmark execution with concurrency controls.
-- P50/P95/P99 and throughput aggregation.
-- Request persistence with SQLAlchemy async and Alembic migrations.
-- Prometheus `/metrics` endpoint.
-- Next.js dashboard for playground, benchmark runs, request traces, and comparisons.
-- Docker Compose setup for API, dashboard, PostgreSQL, Redis, and Prometheus.
+- **Provider-neutral serving**: one typed backend contract for OpenAI, Anthropic,
+  Ollama, OpenAI-compatible APIs, and the offline echo backend.
+- **Safe model selection**: users select only server-allowlisted
+  `provider::model` pairs; credentials and provider base URLs remain server-side.
+- **Real free-model smoke path**: `make qwen-smoke` checks the complete application
+  with local Qwen rather than replacing the model with a mock.
+- **Benchmark orchestration**: YAML suites expand concurrency, prompt length,
+  output length, and streaming cases for a selected provider/model pair.
+- **Useful distributions**: P25/P50/P75/P90/P95/P99 latency, TTFT, requests per
+  second, tokens per second, error rate, and cost estimates.
+- **Operational visibility**: persisted traces, structured logs, health checks,
+  and Prometheus metrics.
+- **Portfolio-ready stack**: Docker-only setup, Alembic migrations, automated
+  tests, Ruff, mypy, dashboard production builds, and GitHub Actions CI.
 
 ## Architecture
 
-```text
-Client / Dashboard
-        |
-        | HTTP / SSE
-        v
-FastAPI API
-  - request timing middleware
-  - inference routes
-  - benchmark routes
-  - Prometheus metrics
-        |
-        +--------------------+
-        |                    |
-        v                    v
-Serving backend        Benchmark runner
-  - echo               - YAML suite loading
-  - OpenAI-compatible  - async concurrency
-                       - percentile aggregation
-        |                    |
-        +---------+----------+
-                  v
-PostgreSQL + SQLAlchemy async + Alembic
+```mermaid
+flowchart LR
+    U["Dashboard or API client"] -->|"REST or SSE"| A["FastAPI API"]
+    A --> C["Allowlisted model catalog"]
+    C --> F["Backend factory"]
+    F --> O["OpenAI"]
+    F --> N["Anthropic"]
+    F --> Q["Ollama / local Qwen"]
+    F --> X["Trusted OpenAI-compatible API"]
+    F --> E["Offline echo backend"]
+    A --> B["Async benchmark runner"]
+    A --> D[("PostgreSQL")]
+    B --> D
+    A --> P["Prometheus metrics"]
 ```
 
-### Main Components
+The browser receives provider/model availability from `GET /models`. It never
+receives API keys or arbitrary endpoint configuration. Selection is resolved
+through the server-owned catalog before a backend is constructed.
 
-| Path | Responsibility |
-| --- | --- |
-| `apps/api` | FastAPI app, routers, settings, DB wiring, middleware, metrics |
-| `apps/dashboard` | Next.js dashboard and API client |
-| `packages/serving` | Backend abstraction plus echo and OpenAI-compatible implementations |
-| `packages/benchmarks` | Suite loading, case expansion, runner, aggregation |
-| `packages/scheduler` | Request lifecycle timing |
-| `packages/metrics` | Metrics persistence helpers |
-| `packages/schemas` | Shared Pydantic request/response/model profile schemas |
-| `configs/benchmark_suites` | YAML benchmark definitions |
-| `configs/model_profiles` | Model metadata used for labels and cost estimates |
-| `infra` | Dockerfiles, Compose files, Prometheus config |
-| `tests` | Unit, integration, and placeholder evaluation tests |
+## Supported Providers
 
-## Tech Stack
+| Provider | Example model | Credential | Intended use |
+| --- | --- | --- | --- |
+| Ollama | `qwen2.5:1.5b-instruct` | None | Real local development and full-app smoke testing |
+| OpenAI | `gpt-4o-mini` | `OPENAI_API_KEY` | Hosted OpenAI inference |
+| Anthropic | `claude-sonnet-4-6` | `ANTHROPIC_API_KEY` | Hosted Anthropic inference |
+| OpenAI-compatible | Server-configured model ID | Optional provider key | One trusted compatible endpoint |
+| Echo | `echo` | None | Deterministic offline development and CI |
 
-| Area | Stack |
-| --- | --- |
-| Backend | Python 3.12, FastAPI, Pydantic v2, SQLAlchemy async, Alembic |
-| Frontend | Next.js 14 App Router, React, TypeScript, Tailwind CSS, Recharts |
-| Serving | Local echo backend, OpenAI Python SDK for OpenAI-compatible APIs |
-| Data | PostgreSQL, Redis |
-| Observability | Prometheus instrumentation, structured JSON logging |
-| Tooling | Docker Compose, pytest, Ruff, mypy |
+Model availability is configuration-driven. A model may be visible but marked
+unavailable until its provider credential or trusted endpoint is configured.
 
-## Screenshots And Demo
-
-Screenshots and demo media are not included yet.
-
-TODO:
-
-- Add dashboard screenshots for Playground, Benchmarks, Requests, and Compare.
-- Add a short demo GIF showing a local benchmark run.
-- Add a rendered architecture diagram under `docs/architecture/`.
-
-## Local Setup
-
-InferX runs **only inside Docker Compose**. There is no supported path for
-installing or running the API, dashboard, worker, database, Redis, or
-Prometheus directly on the host — host-only execution is intentionally
-unsupported and the in-container defaults will not resolve outside the
-Compose network.
+## Quick Start: Real Local Qwen
 
 ### Prerequisites
 
-- Docker Engine and the Docker Compose plugin (`docker compose ...`)
+- Docker Desktop or Docker Engine
+- Docker Compose v2 (`docker compose`)
 - `make`
-- Optional: an API key for OpenAI or another OpenAI-compatible provider
+- enough local disk and memory for the Qwen/Ollama model
 
-The default configuration uses `BACKEND_TYPE=echo`, which requires no external credentials.
-
-### Start With Docker Compose
+InferX runs entirely through Docker Compose; Python and Node do not need to be
+installed on the host.
 
 ```bash
+git clone https://github.com/prkhunti/inferX.git
+cd inferX
 cp .env.example .env
-make build
-make up
-make migrate
+make qwen-up
+make qwen-smoke
 ```
+
+`make qwen-up` starts Ollama, downloads the local Qwen model on first use,
+builds the full stack, and applies database migrations. The download is kept in
+a named Docker volume for later runs.
 
 Open:
 
 | Service | URL |
 | --- | --- |
-| Dashboard | http://localhost:3000 |
-| API docs | http://localhost:8000/docs |
-| API health | http://localhost:8000/health |
-| Prometheus | http://localhost:9090 |
+| Dashboard | <http://localhost:3000> |
+| API docs | <http://localhost:8000/docs> |
+| API health | <http://localhost:8000/health> |
+| Prometheus | <http://localhost:9090> |
 
-Stop services:
+The smoke test verifies model discovery, synchronous generation, SSE streaming,
+request persistence, request metrics, and both synchronous and streaming
+benchmark flows.
+
+Stop the stack while keeping the downloaded model:
 
 ```bash
-make down
+make qwen-down
 ```
 
-### Development Mode
+Use `make down-v` only when you also want to delete local database, Redis, and
+model volumes.
 
-Use the dev Compose overlay for API reloads and Next.js hot module replacement.
+## Fast Start: Offline Echo
+
+For UI/API inspection without downloading a model or configuring a provider:
 
 ```bash
-make dev-build
-make dev-up
+cp .env.example .env
+make up-build
 make migrate
 ```
 
-Tail logs:
+The default selection is `echo::echo`. It exercises routing, persistence,
+metrics, benchmarks, and the dashboard with deterministic local responses; it
+does not measure real model quality or serving performance.
+
+## Select A Provider And Model
+
+The dashboard reads `GET /models` and sends the chosen provider/model pair with
+inference and benchmark requests. The same selection is available through the
+API:
 
 ```bash
-make dev-logs
+curl -X POST http://localhost:8000/generate \
+  -H "Content-Type: application/json" \
+  -d '{
+    "prompt": "Explain time to first token in one sentence.",
+    "provider": "ollama",
+    "model": "qwen2.5:1.5b-instruct",
+    "max_tokens": 64
+  }'
 ```
 
-## Environment Variables
+For a hosted provider, put the server credential in `.env` and keep the
+corresponding pair in `LLM_ALLOWED_MODELS`:
 
-Copy `.env.example` to `.env` before starting Compose. Only the variables
-below are user-settable — `DATABASE_URL`, `REDIS_URL`, and
-`NEXT_PUBLIC_API_URL` are injected by Compose using internal service
-hostnames and must not be overridden.
-
-| Variable | Required | Description |
-| --- | --- | --- |
-| `BACKEND_TYPE` | Yes | `echo` for local simulated responses, or `openai` for the OpenAI-compatible backend. |
-| `OPENAI_API_KEY` | Only with `BACKEND_TYPE=openai` | API key for the selected provider. Use a placeholder or omit it when using `echo`. |
-| `OPENAI_BASE_URL` | No | Optional OpenAI-compatible base URL, such as a local vLLM server or provider endpoint. |
-| `DEBUG` | No | Enables debug logging when set to `true`. |
-
-## Common Commands
-
-```bash
-make help              # list available Make targets
-make up                # start services
-make down              # stop services
-make logs              # tail all service logs
-make logs-api          # tail API logs
-make migrate           # apply Alembic migrations
-make test              # run pytest in the API container
-make test-unit         # run unit tests
-make test-integration  # run integration tests
-make lint              # run Ruff
-make format            # format Python code with Ruff
-make typecheck         # run mypy
+```dotenv
+OPENAI_API_KEY=replace-with-your-key
+ANTHROPIC_API_KEY=replace-with-your-key
+LLM_ALLOWED_MODELS=openai::gpt-4o-mini,anthropic::claude-sonnet-4-6,echo::echo
 ```
 
-## Running A Benchmark
+To use one trusted OpenAI-compatible service:
 
-From the dashboard, open **Benchmarks**, select a suite, and start a run.
+```dotenv
+OPENAI_COMPATIBLE_BASE_URL=https://provider.example/v1
+OPENAI_COMPATIBLE_API_KEY=replace-with-your-key
+LLM_ALLOWED_MODELS=openai_compatible::provider-model,echo::echo
+```
+
+Requests cannot submit credentials or arbitrary base URLs.
+
+## Run A Benchmark
+
+From the dashboard, open **Benchmarks**, choose a provider/model and workload
+parameters, then start a run.
 
 From the API:
 
 ```bash
 curl -X POST http://localhost:8000/benchmarks/run \
   -H "Content-Type: application/json" \
-  -d '{"suite_file": "concurrency_scaling.yaml"}'
+  -d '{"suite_file": "qwen_smoke.yaml"}'
 ```
 
-Then poll the returned run ID:
+Use `default.yaml` for the offline echo path.
+
+Poll the returned run ID and compare completed runs:
 
 ```bash
 curl http://localhost:8000/benchmarks/{run_id}
 curl http://localhost:8000/benchmarks/{run_id}/results
-```
-
-Compare completed runs:
-
-```bash
 curl "http://localhost:8000/benchmarks/compare?ids={run_id_1},{run_id_2}"
 ```
 
-## Benchmark Suites
-
-Prebuilt suites live in `configs/benchmark_suites/`.
+Prebuilt suites live in `configs/benchmark_suites/`:
 
 | Suite | Focus |
 | --- | --- |
-| `default.yaml` | Baseline local benchmark |
-| `concurrency_scaling.yaml` | Tail latency and throughput under higher concurrency |
+| `default.yaml` | Small baseline run |
+| `qwen_smoke.yaml` | Fast real-model system verification |
+| `concurrency_scaling.yaml` | Tail latency and throughput under concurrency |
 | `streaming_vs_sync.yaml` | Streaming versus non-streaming behavior |
-| `prompt_length_sensitivity.yaml` | Prompt length impact |
-| `output_length_sensitivity.yaml` | Output length impact |
-| `model_comparison.yaml` | Model-to-model comparison |
-| `batching_tradeoff.yaml` | Concurrency tradeoffs relevant to batching decisions |
+| `prompt_length_sensitivity.yaml` | Prompt-length impact |
+| `output_length_sensitivity.yaml` | Output-length impact |
+| `model_comparison.yaml` | Provider/model comparison |
+| `batching_tradeoff.yaml` | Concurrency tradeoffs relevant to batching |
 
-Example suite:
+## Environment Variables
 
-```yaml
-name: concurrency_scaling
-model: gpt-4o-mini
-concurrency_levels: [1, 5, 10, 25, 50]
-prompt_lengths: [200]
-output_lengths: [150]
-streaming: [false]
-runs_per_case: 10
-temperature: 0.0
-```
+Copy `.env.example` to `.env`. Compose injects `DATABASE_URL`, `REDIS_URL`, and
+`NEXT_PUBLIC_API_URL` with internal service hostnames; do not override those
+values for the supported Docker workflow.
 
-## Using A Real Backend
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `LLM_PROVIDER` | Yes | Default provider when a request omits a selection |
+| `LLM_MODEL` | Yes | Default provider-specific model ID |
+| `LLM_ALLOWED_MODELS` | Yes | Comma-separated `provider::model` allowlist |
+| `LLM_REQUEST_TIMEOUT_S` | No | Provider request timeout |
+| `OPENAI_API_KEY` | For OpenAI | Server-side OpenAI credential |
+| `ANTHROPIC_API_KEY` | For Anthropic | Server-side Anthropic credential |
+| `OLLAMA_BASE_URL` | For Ollama | Trusted Ollama endpoint |
+| `OPENAI_COMPATIBLE_BASE_URL` | For compatible API | Trusted compatible endpoint |
+| `OPENAI_COMPATIBLE_API_KEY` | Provider-dependent | Compatible endpoint credential |
+| `DEBUG` | No | Enables debug logging when `true` |
 
-Set the backend to `openai` and provide credentials in `.env`:
+Never commit `.env`, API keys, credentials, private endpoints, proprietary
+prompts, private datasets, or benchmark outputs containing sensitive data.
+
+## Development And Quality Checks
+
+Use the development overlay for FastAPI reloads and Next.js hot module
+replacement:
 
 ```bash
-BACKEND_TYPE=openai
-OPENAI_API_KEY=replace-with-provider-key
+make dev-build
+make dev-up
+make migrate
+make dev-logs
 ```
 
-For another OpenAI-compatible endpoint, also set:
-
-```bash
-OPENAI_BASE_URL=http://localhost:8001/v1
-```
-
-Update benchmark suite `model` values to match the target provider.
-
-## Testing
-
-Tests run inside the API container; `make test` is the only supported
-entry point.
+Quality commands run inside the API container:
 
 ```bash
 make test
+make test-unit
+make test-integration
+make test-eval
+make lint
+make typecheck
 ```
 
-The test suite includes unit tests for benchmark/scheduler logic and integration tests for API routes. Tests use safe local defaults and do not require a real model provider.
+Start the base or Qwen stack before running those targets. `make test` uses the
+offline test backend and requires no hosted-provider credentials.
 
-## Repository Status And Limitations
+GitHub Actions validates the base, development, and local-LLM Compose
+configurations; builds the API and dashboard images; and runs pytest, Ruff, and
+mypy.
 
-- Portfolio/reference implementation, not a production deployment.
-- No production hosting, SLO, uptime, or usage claims are made by this repository.
-- Screenshots and demo media still need to be supplied.
-- The `echo` backend is for local development and deterministic setup, not model-quality evaluation.
-- Real-provider benchmark results depend on the selected endpoint, model, rate limits, and network conditions.
-- Redis is included in the local stack, but the current code path primarily uses PostgreSQL for persisted request and benchmark data.
+Run `make help` for the complete command list.
 
-## Portfolio Note
+## Repository Structure
 
-InferX is published to demonstrate API design, async Python service design, benchmark orchestration, frontend observability workflows, Docker-based local setup, and practical LLM-serving measurement patterns.
+```text
+inferX/
+├── alembic/                    # database migrations
+├── apps/
+│   ├── api/                    # FastAPI routes, settings, DB, middleware
+│   └── dashboard/              # Next.js dashboard
+├── configs/
+│   ├── benchmark_suites/       # repeatable benchmark definitions
+│   └── model_profiles/         # display and cost metadata
+├── docs/
+│   ├── architecture/           # system and provider architecture
+│   └── decisions/              # architecture decision records
+├── infra/
+│   ├── docker/                 # API/dashboard images and Prometheus config
+│   ├── docker-compose.yaml     # base stack and local-LLM profile
+│   └── docker-compose.dev.yaml # hot-reload overlay
+├── packages/
+│   ├── benchmarks/             # suite loading, execution, aggregation
+│   ├── metrics/                # persistence helpers
+│   ├── scheduler/              # request lifecycle timing
+│   ├── schemas/                # shared typed contracts
+│   └── serving/                # model catalog, factory, provider backends
+├── scripts/                    # end-to-end smoke checks
+├── tests/                      # unit, integration, and evaluation tests
+├── Makefile                    # Docker-only developer commands
+└── pyproject.toml              # Python dependencies and tool configuration
+```
 
-This repository is not currently accepting external issues or pull requests. You may read, clone, and use the project subject to the license.
+## Architecture Notes
+
+- [Provider-neutral LLM architecture](docs/architecture/llm-providers.md)
+- [Provider-neutral serving decision](docs/decisions/0001-provider-neutral-serving.md)
+
+## Status And Limitations
+
+- InferX is a reference implementation, not a production deployment.
+- The Qwen profile validates integration with a real model; its output quality
+  and local performance are not representative of every deployment.
+- The echo backend is a deterministic test double, not an LLM or a performance
+  baseline.
+- Cost numbers are estimates from local model-profile metadata, not billing
+  records.
+- Hosted-provider results depend on model versions, quotas, rate limits,
+  endpoint location, and network conditions.
+- Authentication, authorization, multi-tenancy, distributed workers, workload
+  isolation, and production deployment hardening are outside the current scope.
+- Redis is included for future queue/cache experiments; current persisted
+  request and benchmark data primarily uses PostgreSQL.
+
+## Project Policies
+
+This repository is published primarily as a portfolio and reference
+implementation. External issues and pull requests are not currently accepted.
+
+- [Contributing policy](CONTRIBUTING.md)
+- [Security policy](SECURITY.md)
+- [MIT License](LICENSE)
 
 ## Maintainer
 
-Maintained by Prakash Khunti.
-
-TODO: Add preferred portfolio, GitHub, LinkedIn, or email contact before publishing.
+Maintained by [Prakash Khunti](https://github.com/prkhunti).

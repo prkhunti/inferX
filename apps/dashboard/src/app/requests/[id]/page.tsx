@@ -118,6 +118,7 @@ export default function RequestTracePage({ params }: { params: Promise<{ id: str
       {/* Metadata */}
       <div className="bg-zinc-900 border border-zinc-800 rounded-lg p-4">
         <h2 className="text-xs font-semibold text-zinc-500 uppercase tracking-widest mb-3">Metadata</h2>
+        <MetaRow label="Provider" value={req.provider} />
         <MetaRow label="Model" value={req.model} />
         <MetaRow label="Type" value={req.request_type} />
         <MetaRow label="Created at" value={new Date(req.created_at).toLocaleString()} />

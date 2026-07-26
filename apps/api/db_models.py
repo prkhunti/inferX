@@ -19,6 +19,7 @@ class Request(Base):
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
     request_type: Mapped[str] = mapped_column(String(16), nullable=False)   # generate | stream
+    provider: Mapped[str] = mapped_column(String(64), nullable=False)
     model: Mapped[str] = mapped_column(String(128), nullable=False)
     prompt_token_count: Mapped[int | None] = mapped_column(Integer)
     requested_output_tokens: Mapped[int] = mapped_column(Integer, nullable=False)

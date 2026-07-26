@@ -2,7 +2,7 @@
 
 import json
 
-from openai import RateLimitError
+from packages.serving import BackendProviderError
 
 
 def parse_sse(response_text: str) -> list[dict]:
@@ -119,11 +119,7 @@ async def test_stream_error_event_on_backend_failure(client_with_backend):
     client, backend = client_with_backend
 
     async def failing_stream(*args, **kwargs):
-        raise RateLimitError(
-            message="Rate limit exceeded",
-            response=_make_mock_response(429),
-            body={},
-        )
+        raise BackendProviderError("Provider rate limit exceeded")
         yield  # make it a generator
 
     backend.stream = failing_stream
@@ -142,20 +138,4 @@ async def test_stream_error_event_on_backend_failure(client_with_backend):
     events = parse_sse(response.text)
     error_events = [e for e in events if "error" in e]
     assert len(error_events) == 1
-    # Error message should be clean (not raw dict)
-    assert "Rate limit exceeded" in error_events[0]["error"]
-    assert "{'error'" not in error_events[0]["error"]
-
-
-# ── helpers ────────────────────────────────────────────────────────────────────
-
-def _make_mock_response(status_code: int):
-    from unittest.mock import MagicMock
-
-    import httpx
-
-    resp = MagicMock(spec=httpx.Response)
-    resp.status_code = status_code
-    resp.headers = httpx.Headers({})
-    resp.request = httpx.Request("POST", "https://api.openai.com/v1/chat/completions")
-    return resp
+    assert error_events[0]["error"] == "Provider rate limit exceeded"

@@ -1,7 +1,13 @@
 export interface ModelProfile {
+  id: string;
   name: string;
+  label: string;
   provider: string;
-  model_id: string;
+  model: string;
+  configured: boolean;
+  default: boolean;
+  local: boolean;
+  detail: string | null;
   parameter_size: string;
   backend_type: string;
   max_context_tokens: number;
@@ -12,6 +18,16 @@ export interface ModelProfile {
   cost_per_1k_output_effective: number;
   tags: string[];
   notes: string;
+}
+
+export interface LLMSelection {
+  provider: string;
+  model: string;
+}
+
+export interface ModelCatalog {
+  default: LLMSelection;
+  models: ModelProfile[];
 }
 
 export interface UsageStats {
@@ -29,6 +45,7 @@ export interface LatencyStats {
 
 export interface GenerateResponse {
   request_id: string;
+  provider: string;
   model: string;
   text: string;
   usage: UsageStats;
@@ -37,6 +54,7 @@ export interface GenerateResponse {
 
 export interface GenerateRequest {
   prompt: string;
+  provider: string;
   model: string;
   temperature: number;
   max_tokens: number;
@@ -46,6 +64,7 @@ export interface GenerateRequest {
 // Benchmark types
 export interface BenchmarkSuiteConfig {
   name: string;
+  provider: string;
   model: string;
   concurrency_levels: number[];
   prompt_lengths: number[];
@@ -58,6 +77,8 @@ export interface BenchmarkSuiteConfig {
 export interface RunSummary {
   id: string;
   suite_name: string;
+  provider: string;
+  model: string;
   status: "pending" | "running" | "completed" | "failed";
   started_at: string | null;
   completed_at: string | null;
@@ -67,6 +88,7 @@ export interface RunSummary {
 
 export interface CaseStats {
   case_name: string;
+  provider: string;
   model: string;
   concurrency: number;
   prompt_length: number;
@@ -102,6 +124,8 @@ export interface CaseStats {
 export interface RunResults {
   id: string;
   suite_name: string;
+  provider: string;
+  model: string;
   status: string;
   started_at: string | null;
   completed_at: string | null;
@@ -111,6 +135,7 @@ export interface RunResults {
 export interface CompareRunEntry {
   id: string;
   suite_name: string;
+  provider: string;
   model: string;
   started_at: string | null;
   cases: CaseStats[];
@@ -135,6 +160,7 @@ export interface RequestMetricRecord {
 export interface RequestRecord {
   id: string;
   request_type: string;
+  provider: string;
   model: string;
   prompt_token_count: number | null;
   requested_output_tokens: number;

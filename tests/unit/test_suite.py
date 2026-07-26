@@ -38,6 +38,7 @@ class TestBenchmarkCaseName:
     def make_case(self, concurrency=1, prompt=100, output=50, streaming=False):
         return BenchmarkCase(
             suite_name="my_suite",
+            provider="openai",
             model="gpt-4o-mini",
             concurrency=concurrency,
             prompt_length=prompt,

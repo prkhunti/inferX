@@ -3,6 +3,7 @@
 # Execute this suite twice — once with model: gpt-4o-mini, once with model: gpt-4o —
 # then compare results side-by-side in the dashboard.
 name: model_comparison_mini
+provider: openai
 model: gpt-4o-mini
 concurrency_levels: [1, 5, 10]
 prompt_lengths: [200]

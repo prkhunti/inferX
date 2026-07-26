@@ -30,6 +30,7 @@ class RequestMetricResponse(BaseModel):
 class RequestResponse(BaseModel):
     id: str
     request_type: str
+    provider: str
     model: str
     prompt_token_count: int | None
     requested_output_tokens: int
@@ -55,6 +56,7 @@ def _serialize(req: Request) -> RequestResponse:
     return RequestResponse(
         id=req.id,
         request_type=req.request_type,
+        provider=req.provider,
         model=req.model,
         prompt_token_count=req.prompt_token_count,
         requested_output_tokens=req.requested_output_tokens,
@@ -91,6 +93,7 @@ async def get_request(
     summary="List recent requests with metrics",
 )
 async def list_requests(
+    provider: str | None = None,
     model: str | None = None,
     request_type: str | None = None,
     limit: int = 50,
@@ -103,6 +106,8 @@ async def list_requests(
         .order_by(Request.created_at.desc())
         .limit(min(limit, 200))
     )
+    if provider:
+        query = query.where(Request.provider == provider)
     if model:
         query = query.where(Request.model == model)
     if request_type:

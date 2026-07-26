@@ -13,7 +13,8 @@ class BenchmarkSuiteConfig(BaseModel):
     """Mirrors the YAML benchmark suite schema."""
 
     name: str
-    model: str = "gpt-4o-mini"
+    provider: str | None = None
+    model: str | None = None
     concurrency_levels: list[int] = Field(default=[1, 5, 10])
     prompt_lengths: list[int] = Field(default=[100, 500])  # approx tokens
     output_lengths: list[int] = Field(default=[100, 256])  # max_tokens
@@ -31,6 +32,7 @@ class BenchmarkCase(BaseModel):
     """A single cell in the experiment grid."""
 
     suite_name: str
+    provider: str
     model: str
     concurrency: int
     prompt_length: int   # target token count → drives synthetic prompt length
@@ -62,7 +64,8 @@ def expand_suite(cfg: BenchmarkSuiteConfig) -> list[BenchmarkCase]:
     ):
         cases.append(BenchmarkCase(
             suite_name=cfg.name,
-            model=cfg.model,
+            provider=cfg.provider or "unknown",
+            model=cfg.model or "unknown",
             concurrency=concurrency,
             prompt_length=prompt_len,
             output_length=output_len,
