@@ -1,0 +1,21 @@
+name: qwen2.5:1.5b-instruct
+provider: ollama
+model_id: qwen2.5:1.5b-instruct
+parameter_size: 1.5B
+backend_type: ollama
+max_context_tokens: 32768
+max_output_tokens: 8192
+quantization: Q4_K_M
+
+cost_per_1k_input_tokens: 0.0
+cost_per_1k_output_tokens: 0.0
+
+tags:
+  - local
+  - free
+  - no-api-key
+  - smoke-test
+
+notes: >
+  Free local Qwen model used by the full Docker Compose smoke test.
+  Runs through Ollama and keeps prompts and responses on the local machine.

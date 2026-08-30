@@ -1,0 +1,19 @@
+name: claude-sonnet-4-6
+provider: anthropic
+model_id: claude-sonnet-4-6
+parameter_size: proprietary
+backend_type: anthropic
+max_context_tokens: 200000
+max_output_tokens: 64000
+quantization: null
+
+cost_per_1k_input_tokens: 0.0
+cost_per_1k_output_tokens: 0.0
+
+tags:
+  - hosted
+  - anthropic
+
+notes: >
+  Anthropic model profile. Configure ANTHROPIC_API_KEY before selecting it.
+  Update pricing metadata for the deployment before using cost comparisons.

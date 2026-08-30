@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Python quality and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Validate Compose configurations
+        run: |
+          docker compose -f infra/docker-compose.yaml config --quiet
+          docker compose \
+            -f infra/docker-compose.yaml \
+            -f infra/docker-compose.dev.yaml \
+            config --quiet
+          docker compose \
+            -f infra/docker-compose.yaml \
+            --profile local-llm \
+            config --quiet
+
+      - name: Build API image
+        run: docker compose -f infra/docker-compose.yaml build api
+
+      - name: Lint
+        run: |
+          docker compose -f infra/docker-compose.yaml run \
+            --no-deps --rm \
+            api ruff check apps packages tests alembic scripts
+
+      - name: Type-check
+        run: |
+          docker compose -f infra/docker-compose.yaml run \
+            --no-deps --rm \
+            api mypy apps packages tests
+
+      - name: Test
+        run: |
+          docker compose -f infra/docker-compose.yaml run \
+            --no-deps --rm \
+            -e DATABASE_URL=sqlite+aiosqlite:///:memory: \
+            api pytest tests -q
+
+      - name: Tear down
+        if: always()
+        run: docker compose -f infra/docker-compose.yaml down --volumes --remove-orphans
+
+  dashboard:
+    name: Dashboard production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Build dashboard image
+        run: docker compose -f infra/docker-compose.yaml build dashboard
+
+      - name: Tear down
+        if: always()
+        run: docker compose -f infra/docker-compose.yaml down --volumes --remove-orphans

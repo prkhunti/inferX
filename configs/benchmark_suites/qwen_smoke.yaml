@@ -1,0 +1,10 @@
+# Full free/local pipeline check used by scripts/smoke_pipeline.py.
+name: qwen_smoke
+provider: ollama
+model: qwen2.5:1.5b-instruct
+concurrency_levels: [1]
+prompt_lengths: [50]
+output_lengths: [32]
+streaming: [false, true]
+runs_per_case: 1
+temperature: 0.0
