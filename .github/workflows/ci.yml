@@ -63,7 +63,7 @@ jobs:
         run: docker compose -f infra/docker-compose.yaml down --volumes --remove-orphans
 
   dashboard:
-    name: Dashboard production build
+    name: Dashboard and offline end-to-end test
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -71,8 +71,14 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Build dashboard image
-        run: docker compose -f infra/docker-compose.yaml build dashboard
+      - name: Run the documented offline quick start
+        run: |
+          cp .env.example .env
+          make up-build
+          make migrate
+          make smoke
+          curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:3000/api/health | grep -q '"ok"'
+          curl -fsS http://127.0.0.1:3000/playground >/dev/null
 
       - name: Tear down
         if: always()

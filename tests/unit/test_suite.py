@@ -176,3 +176,19 @@ class TestBenchmarkSuiteConfig:
             BenchmarkSuiteConfig(name="x", model="m", temperature=3.0)
         with pytest.raises(ValidationError):
             BenchmarkSuiteConfig(name="x", model="m", temperature=-0.1)
+
+
+@pytest.mark.parametrize("field", ["concurrency_levels", "prompt_lengths", "output_lengths"])
+@pytest.mark.parametrize("values", [[], [0], [1, -1]])
+def test_suite_rejects_invalid_dimensions(field, values):
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        BenchmarkSuiteConfig.model_validate({"name": "invalid", field: values})
+
+
+def test_suite_rejects_empty_streaming_modes():
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        BenchmarkSuiteConfig(name="empty", streaming=[])

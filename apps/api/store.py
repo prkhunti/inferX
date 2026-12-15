@@ -6,6 +6,8 @@ Holds BenchmarkRun objects keyed by run ID. Thread-safe for asyncio
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 from packages.benchmarks.runner import BenchmarkRun
 
 
@@ -22,7 +24,7 @@ class BenchmarkStore:
     def list_all(self) -> list[BenchmarkRun]:
         return sorted(
             self._runs.values(),
-            key=lambda r: r.started_at or r.id,
+            key=lambda r: (r.started_at or datetime.min.replace(tzinfo=UTC), r.id),
             reverse=True,
         )
 

@@ -1,16 +1,17 @@
 .PHONY: help up up-build down down-v build logs logs-api shell-api shell-db db-shell \
         migrate migrate-new db-reset test test-unit test-integration test-eval lint format \
         typecheck clean bench dev dev-up dev-down dev-build dev-logs qwen-up qwen-pull \
-        qwen-down qwen-logs qwen-smoke _docker-check
+        qwen-down qwen-logs qwen-smoke smoke _docker-check
 
 # InferX is a Docker-only project. Every target below dispatches into Docker
 # Compose; there is no supported path for running the API, dashboard, worker,
 # Postgres, Redis, or Prometheus directly on the host.
 
-COMPOSE      := docker compose -f infra/docker-compose.yaml
-COMPOSE_DEV  := docker compose -f infra/docker-compose.yaml \
+ENV_FILE     := $(if $(wildcard .env),.env,.env.example)
+COMPOSE      := docker compose --env-file $(ENV_FILE) -f infra/docker-compose.yaml
+COMPOSE_DEV  := $(COMPOSE) \
                               -f infra/docker-compose.dev.yaml
-COMPOSE_QWEN := docker compose -f infra/docker-compose.yaml --profile local-llm
+COMPOSE_QWEN := $(COMPOSE) --profile local-llm
 QWEN_MODEL   ?= qwen2.5:1.5b-instruct
 
 # ── Preflight ─────────────────────────────────────────────────────────────────
@@ -35,13 +36,13 @@ up: _docker-check ## Start all services
 	$(COMPOSE) up -d
 
 up-build: _docker-check ## Rebuild and start all services
-	$(COMPOSE) up -d --build
+	$(COMPOSE) up -d --build --wait
 
 down: _docker-check ## Stop all services
 	$(COMPOSE) down
 
 down-v: _docker-check ## Stop services and remove data volumes
-	$(COMPOSE) down -v
+	$(COMPOSE_QWEN) down -v
 
 build: _docker-check ## Rebuild all Docker images without cache
 	$(COMPOSE) build --no-cache
@@ -60,8 +61,11 @@ qwen-pull: _docker-check ## Pull the configured free Qwen model into Ollama
 
 qwen-up: qwen-pull ## Build and start the complete stack with local Qwen
 	LLM_PROVIDER=ollama LLM_MODEL=$(QWEN_MODEL) \
-	QWEN_MODEL=$(QWEN_MODEL) $(COMPOSE_QWEN) up -d --build
+	QWEN_MODEL=$(QWEN_MODEL) $(COMPOSE_QWEN) up -d --build --wait api dashboard prometheus ollama
 	$(COMPOSE_QWEN) exec -T api alembic upgrade head
+
+smoke: _docker-check ## Verify offline echo generation, streaming, traces and benchmarks
+	$(COMPOSE) exec -T api python scripts/smoke_pipeline.py --provider echo --model echo
 
 qwen-smoke: _docker-check ## Test sync, streaming, metrics, and benchmarks with Qwen
 	$(COMPOSE_QWEN) exec -T api python scripts/smoke_pipeline.py \
@@ -92,7 +96,7 @@ dev-logs: _docker-check ## Tail development service logs
 # ── Database ──────────────────────────────────────────────────────────────────
 
 migrate: _docker-check ## Run database migrations
-	$(COMPOSE) exec api alembic upgrade head
+	$(COMPOSE) exec -T api alembic upgrade head
 
 migrate-new: _docker-check ## Create a migration (usage: make migrate-new MSG="add table")
 	$(COMPOSE) exec api alembic revision --autogenerate -m "$(MSG)"

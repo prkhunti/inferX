@@ -6,7 +6,7 @@ from itertools import product
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, PositiveInt
 
 
 class BenchmarkSuiteConfig(BaseModel):
@@ -15,10 +15,10 @@ class BenchmarkSuiteConfig(BaseModel):
     name: str
     provider: str | None = None
     model: str | None = None
-    concurrency_levels: list[int] = Field(default=[1, 5, 10])
-    prompt_lengths: list[int] = Field(default=[100, 500])  # approx tokens
-    output_lengths: list[int] = Field(default=[100, 256])  # max_tokens
-    streaming: list[bool] = Field(default=[False])
+    concurrency_levels: list[PositiveInt] = Field(default=[1, 5, 10], min_length=1)
+    prompt_lengths: list[PositiveInt] = Field(default=[100, 500], min_length=1)
+    output_lengths: list[PositiveInt] = Field(default=[100, 256], min_length=1)
+    streaming: list[bool] = Field(default=[False], min_length=1)
     runs_per_case: int = Field(default=5, ge=1, le=100)
     temperature: float = Field(default=0.0, ge=0.0, le=2.0)
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the complete InferX pipeline with a free local Qwen model."""
+"""Exercise the complete InferX pipeline with offline echo or local Qwen."""
 
 from __future__ import annotations
 
@@ -57,7 +57,7 @@ def _stream_request(url: str, body: dict[str, Any]) -> list[dict[str, Any]]:
     return events
 
 
-def _wait_for_trace(api_url: str, request_id: str) -> None:
+def _wait_for_trace(api_url: str, request_id: str, provider: str) -> None:
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
         try:
@@ -65,7 +65,7 @@ def _wait_for_trace(api_url: str, request_id: str) -> None:
         except RuntimeError:
             time.sleep(0.25)
             continue
-        if trace.get("provider") == "ollama" and trace.get("metric"):
+        if trace.get("provider") == provider and trace.get("metric"):
             return
         time.sleep(0.25)
     raise RuntimeError(f"Request trace {request_id} was not persisted")
@@ -83,7 +83,7 @@ def _wait_for_benchmark(api_url: str, run_id: str) -> dict[str, Any]:
     raise RuntimeError(f"Benchmark {run_id} did not complete within 300 seconds")
 
 
-def run(api_url: str, model: str) -> None:
+def run(api_url: str, model: str, provider: str) -> None:
     """Run health, catalog, sync, stream, persistence, and benchmark checks."""
     base_url = api_url.rstrip("/")
     health = _json_request("GET", f"{base_url}/health")
@@ -91,7 +91,7 @@ def run(api_url: str, model: str) -> None:
         raise RuntimeError(f"API is not healthy: {health}")
 
     catalog = _json_request("GET", f"{base_url}/models")
-    model_id = f"ollama::{model}"
+    model_id = f"{provider}::{model}"
     choice = next(
         (item for item in catalog["models"] if item["id"] == model_id),
         None,
@@ -103,16 +103,16 @@ def run(api_url: str, model: str) -> None:
 
     request_body = {
         "prompt": "In one sentence, explain why first-token latency matters.",
-        "provider": "ollama",
+        "provider": provider,
         "model": model,
         "temperature": 0.0,
         "max_tokens": 48,
         "stream": False,
     }
     generated = _json_request("POST", f"{base_url}/generate", request_body)
-    if generated.get("provider") != "ollama" or not generated.get("text"):
+    if generated.get("provider") != provider or not generated.get("text"):
         raise RuntimeError(f"Unexpected generation response: {generated}")
-    _wait_for_trace(base_url, generated["request_id"])
+    _wait_for_trace(base_url, generated["request_id"], provider)
 
     stream_events = _stream_request(
         f"{base_url}/stream",
@@ -121,7 +121,7 @@ def run(api_url: str, model: str) -> None:
     if not any(event.get("token") for event in stream_events):
         raise RuntimeError("Streaming response did not emit any tokens")
     if not any(
-        event.get("done") and event.get("provider") == "ollama"
+        event.get("done") and event.get("provider") == provider
         for event in stream_events
     ):
         raise RuntimeError("Streaming response did not emit a valid completion event")
@@ -131,8 +131,8 @@ def run(api_url: str, model: str) -> None:
         f"{base_url}/benchmarks/run",
         {
             "suite": {
-                "name": "qwen_full_app_smoke",
-                "provider": "ollama",
+                "name": f"{provider}_full_app_smoke",
+                "provider": provider,
                 "model": model,
                 "concurrency_levels": [1],
                 "prompt_lengths": [50],
@@ -152,7 +152,7 @@ def run(api_url: str, model: str) -> None:
         json.dumps(
             {
                 "status": "ok",
-                "provider": "ollama",
+                "provider": provider,
                 "model": model,
                 "request_id": generated["request_id"],
                 "benchmark_id": benchmark["id"],
@@ -166,9 +166,10 @@ def run(api_url: str, model: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--api-url", default="http://localhost:8000")
+    parser.add_argument("--provider", choices=["ollama", "echo"], default="ollama")
     parser.add_argument("--model", default="qwen2.5:1.5b-instruct")
     args = parser.parse_args()
-    run(args.api_url, args.model)
+    run(args.api_url, args.model, args.provider)
 
 
 if __name__ == "__main__":

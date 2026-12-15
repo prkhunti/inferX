@@ -1,11 +1,11 @@
-FROM node:20-alpine
+FROM node:22-alpine
 
 WORKDIR /app
 
 # Install dependencies in a separate layer so they are cached independently
 # of source changes. The source tree is mounted as a volume at runtime.
 COPY apps/dashboard/package*.json ./
-RUN npm install
+RUN npm ci
 
 EXPOSE 3000
 

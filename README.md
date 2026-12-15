@@ -36,7 +36,7 @@ InferX makes those tradeoffs inspectable:
 - compare synchronous and server-sent-event streaming paths
 - select an allowlisted provider and model per request or benchmark
 - measure queue time, time to first token, total latency, throughput, and errors
-- persist request traces and benchmark results in PostgreSQL
+- persist request traces in PostgreSQL and compare benchmark results in memory
 - explore results in a Next.js dashboard
 - expose application metrics to Prometheus
 
@@ -92,6 +92,31 @@ through the server-owned catalog before a backend is constructed.
 Model availability is configuration-driven. A model may be visible but marked
 unavailable until its provider credential or trusted endpoint is configured.
 
+## Quick Start: Offline Echo
+
+Use Docker Compose v2 with `--wait` support and Make. [Download the ZIP](https://github.com/prkhunti/inferX/archive/refs/heads/main.zip)
+and open `inferX-main`, or clone the repository.
+
+```bash
+git clone https://github.com/prkhunti/inferX.git
+cd inferX
+```
+
+From the project root, run the following commands. The example settings work
+without a model download or API key. Skip the copy if you already have a `.env`.
+
+```bash
+cp .env.example .env
+make up-build
+make migrate
+make smoke
+```
+
+Expect `"status": "ok"` and two successful benchmark cases. Open the
+[dashboard](http://localhost:3000) or [API docs](http://localhost:8000/docs).
+The `echo::echo` backend exercises both generation modes and database writes.
+It provides no measure of model quality. Run `make down` when finished.
+
 ## Quick Start: Real Local Qwen
 
 ### Prerequisites
@@ -102,12 +127,9 @@ unavailable until its provider credential or trusted endpoint is configured.
 - enough local disk and memory for the Qwen/Ollama model
 
 InferX runs entirely through Docker Compose; Python and Node do not need to be
-installed on the host.
+installed on the host. Use the checkout and environment file from the offline setup.
 
 ```bash
-git clone https://github.com/prkhunti/inferX.git
-cd inferX
-cp .env.example .env
 make qwen-up
 make qwen-smoke
 ```
@@ -137,20 +159,6 @@ make qwen-down
 
 Use `make down-v` only when you also want to delete local database, Redis, and
 model volumes.
-
-## Fast Start: Offline Echo
-
-For UI/API inspection without downloading a model or configuring a provider:
-
-```bash
-cp .env.example .env
-make up-build
-make migrate
-```
-
-The default selection is `echo::echo`. It exercises routing, persistence,
-metrics, benchmarks, and the dashboard with deterministic local responses; it
-does not measure real model quality or serving performance.
 
 ## Select A Provider And Model
 
@@ -327,7 +335,8 @@ inferX/
 - Authentication, authorization, multi-tenancy, distributed workers, workload
   isolation, and production deployment hardening are outside the current scope.
 - Redis is included for future queue/cache experiments; current persisted
-  request and benchmark data primarily uses PostgreSQL.
+  request data uses PostgreSQL. Benchmark history lives in the API process and
+  resets when it restarts.
 
 ## Project Policies
 
