@@ -57,7 +57,7 @@ def _stream_request(url: str, body: dict[str, Any]) -> list[dict[str, Any]]:
     return events
 
 
-def _wait_for_trace(api_url: str, request_id: str, provider: str) -> None:
+def _wait_for_trace(api_url: str, request_id: str, provider: str, model: str) -> None:
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
         try:
@@ -65,7 +65,11 @@ def _wait_for_trace(api_url: str, request_id: str, provider: str) -> None:
         except RuntimeError:
             time.sleep(0.25)
             continue
-        if trace.get("provider") == provider and trace.get("metric"):
+        if (trace.get("provider"), trace.get("model")) != (provider, model):
+            raise RuntimeError(f"Unexpected provider or model in trace {request_id}")
+        if metric := trace.get("metric"):
+            if metric.get("success") is not True:
+                raise RuntimeError(f"Request trace {request_id} did not record a success")
             return
         time.sleep(0.25)
     raise RuntimeError(f"Request trace {request_id} was not persisted")
@@ -110,9 +114,11 @@ def run(api_url: str, model: str, provider: str) -> None:
         "stream": False,
     }
     generated = _json_request("POST", f"{base_url}/generate", request_body)
-    if generated.get("provider") != provider or not generated.get("text"):
-        raise RuntimeError(f"Unexpected generation response: {generated}")
-    _wait_for_trace(base_url, generated["request_id"], provider)
+    if (generated.get("provider"), generated.get("model")) != (provider, model):
+        raise RuntimeError("The generation response used a different provider or model")
+    if not generated.get("text"):
+        raise RuntimeError("The generation response was empty")
+    _wait_for_trace(base_url, generated["request_id"], provider, model)
 
     stream_events = _stream_request(
         f"{base_url}/stream",
@@ -120,11 +126,10 @@ def run(api_url: str, model: str, provider: str) -> None:
     )
     if not any(event.get("token") for event in stream_events):
         raise RuntimeError("Streaming response did not emit any tokens")
-    if not any(
-        event.get("done") and event.get("provider") == provider
-        for event in stream_events
-    ):
-        raise RuntimeError("Streaming response did not emit a valid completion event")
+    completion = next((event for event in stream_events if event.get("done")), None)
+    if not completion or (completion.get("provider"), completion.get("model")) != (provider, model):
+        raise RuntimeError("Streaming response did not confirm the selected provider and model")
+    _wait_for_trace(base_url, completion["request_id"], provider, model)
 
     benchmark = _json_request(
         "POST",
@@ -155,6 +160,7 @@ def run(api_url: str, model: str, provider: str) -> None:
                 "provider": provider,
                 "model": model,
                 "request_id": generated["request_id"],
+                "stream_request_id": completion["request_id"],
                 "benchmark_id": benchmark["id"],
                 "benchmark_cases": len(cases),
             },

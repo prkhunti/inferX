@@ -1,0 +1,33 @@
+name: Local Qwen benchmark
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  qwen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp .env.example .env
+      - run: make qwen-up
+      - name: Verify generation, streaming, stored traces and both benchmark cases
+        run: make qwen-smoke
+      - name: Confirm Qwen was loaded by the local Ollama server
+        run: |
+          docker compose --env-file .env -f infra/docker-compose.yaml --profile local-llm \
+            exec -T ollama ollama ps | grep -F 'qwen2.5:1.5b-instruct'
+      - name: Check the dashboard
+        run: |
+          curl -fsS --retry 5 --retry-connrefused --max-time 30 http://127.0.0.1:3000/api/health -o /dev/null
+          curl -fsS --retry 5 --retry-connrefused --max-time 30 http://127.0.0.1:3000/playground -o /dev/null
+          curl -fsS --retry 5 --retry-connrefused --max-time 30 http://127.0.0.1:3000/benchmarks -o /dev/null
+      - name: Show service status on failure
+        if: failure()
+        run: docker compose --env-file .env -f infra/docker-compose.yaml --profile local-llm ps --all
+      - name: Stop the stack
+        if: always()
+        run: make qwen-down

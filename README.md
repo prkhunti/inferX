@@ -3,6 +3,7 @@
 Provider-neutral LLM inference benchmarking with a real, no-API-key local test path.
 
 [![CI](https://github.com/prkhunti/inferX/actions/workflows/ci.yml/badge.svg)](https://github.com/prkhunti/inferX/actions/workflows/ci.yml)
+[![Local Qwen benchmark](https://github.com/prkhunti/inferX/actions/workflows/qwen.yaml/badge.svg)](https://github.com/prkhunti/inferX/actions/workflows/qwen.yaml)
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![Docker Compose](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](infra/docker-compose.yaml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -118,6 +119,16 @@ The `echo::echo` backend exercises both generation modes and database writes.
 It provides no measure of model quality. Run `make down` when finished.
 
 ## Quick Start: Real Local Qwen
+
+To test without installing anything locally, open [Local Qwen benchmark](https://github.com/prkhunti/inferX/actions/workflows/qwen.yaml)
+in GitHub Actions and select **Run workflow** on `main`. You need write access
+to run it, or you can use your own fork with Actions enabled. The workflow runs
+`qwen2.5:1.5b-instruct` through Ollama on the runner with cloud inference
+disabled. It uses no hosted API keys. Regular push CI stays offline for inference.
+
+The run checks the selected model on both synchronous and streamed responses,
+reads back their traces and metrics, runs two benchmark cases and checks the
+dashboard proxy, playground and benchmarks page. Timings depend on the runner.
 
 ### Prerequisites
 

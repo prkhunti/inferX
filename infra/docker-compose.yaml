@@ -71,7 +71,9 @@ services:
     restart: unless-stopped
 
   ollama:
-    image: ollama/ollama:latest
+    image: ollama/ollama:0.32.3
+    environment:
+      OLLAMA_NO_CLOUD: "1"
     profiles: ["local-llm"]
     ports:
       - "127.0.0.1:11434:11434"
@@ -85,7 +87,7 @@ services:
     restart: unless-stopped
 
   ollama-pull:
-    image: ollama/ollama:latest
+    image: ollama/ollama:0.32.3
     profiles: ["local-llm"]
     environment:
       - OLLAMA_HOST=http://ollama:11434
